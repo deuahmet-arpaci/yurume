@@ -27,3 +27,7 @@ Android Studio → **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
 Dosya: `app/build/outputs/apk/debug/app-debug.apk` (telefona kopyalayıp kurabilirsiniz).
 Giriş "no credentials available" hatası verirse: cihazda Google hesabı ekli olmalı, SHA-1 Firebase'e eklenmiş olmalı ve
 SHA-1 eklendikten sonra indirilen güncel `google-services.json` `app/` klasöründe olmalı.
+
+## Misafir girişi
+Firebase Console → Authentication → Sign-in method → **Anonymous** (Anonim) sağlayıcısını etkinleştirin.
+Giriş ekranındaki "Hesapsız devam et" düğmesi bu yöntemi kullanır; Google hesabı / SHA-1 gerekmez.

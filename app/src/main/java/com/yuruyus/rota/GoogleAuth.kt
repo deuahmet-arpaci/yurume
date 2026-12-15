@@ -15,7 +15,9 @@ import kotlinx.coroutines.tasks.await
 object GoogleAuth {
     /** Cihazdaki Google hesabı seçici açılır; seçilen hesapla Firebase'e giriş yapılır. */
     suspend fun signIn(ctx: Context): Result<FirebaseUser> = runCatching {
-        val opt = GetSignInWithGoogleOption.Builder(ctx.getString(R.string.default_web_client_id)).build()
+        val id = ctx.resources.getIdentifier("default_web_client_id", "string", ctx.packageName)
+        if (id == 0) error("google-services.json içinde web client ID yok. Misafir girişini kullanın veya SHA-1 ekleyip dosyayı yeniden indirin.")
+        val opt = GetSignInWithGoogleOption.Builder(ctx.getString(id)).build()
         val req = GetCredentialRequest.Builder().addCredentialOption(opt).build()
         val cred = CredentialManager.create(ctx).getCredential(ctx, req).credential
         val c = cred as? CustomCredential
@@ -24,6 +26,11 @@ object GoogleAuth {
         val idToken = GoogleIdTokenCredential.createFrom(c.data).idToken
         FirebaseAuth.getInstance()
             .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await().user!!
+    }
+
+    /** Hesapsız (misafir) giriş: Firebase Anonymous Auth. Veriler bu cihaz/kurulumla ilişkilidir. */
+    suspend fun signInGuest(): Result<FirebaseUser> = runCatching {
+        FirebaseAuth.getInstance().signInAnonymously().await().user!!
     }
 
     suspend fun signOut(ctx: Context) {

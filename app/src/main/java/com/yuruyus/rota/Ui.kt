@@ -81,6 +81,14 @@ fun LoginScreen(vm: AppVm) {
                 loading = false
             }
         }) { Text(if (loading) "Bekleyin…" else "Google hesabıyla giriş yap") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(enabled = !loading, onClick = {
+            loading = true; err = null
+            scope.launch {
+                GoogleAuth.signInGuest().onSuccess { vm.onSignedIn(it) }.onFailure { err = it.message ?: it.toString() }
+                loading = false
+            }
+        }) { Text("Hesapsız devam et (misafir)") }
         err?.let { Spacer(Modifier.height(12.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -308,8 +316,9 @@ fun ProfileScreen(vm: AppVm) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(vm.user?.displayName ?: "Kullanıcı", style = MaterialTheme.typography.titleLarge)
-        Text(vm.user?.email ?: "")
+        val guest = vm.user?.isAnonymous == true
+        Text(if (guest) "Misafir kullanıcı" else (vm.user?.displayName ?: "Kullanıcı"), style = MaterialTheme.typography.titleLarge)
+        Text(if (guest) "Verileriniz bu kuruluma bağlıdır; uygulamayı silerseniz geçmişe erişemezsiniz." else (vm.user?.email ?: ""))
         Spacer(Modifier.height(16.dp))
         Text("Kilo: ${vm.weightKg.roundToInt()} kg (kalori hesabında kullanılır)")
         Slider(vm.weightKg, { vm.weightKg = it.roundToInt().toFloat() }, valueRange = 40f..130f, onValueChangeFinished = { vm.saveWeight() })
