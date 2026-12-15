@@ -42,6 +42,26 @@ class Graph(
         for (e in edges) e.grade = ((ele[e.to] - ele[e.from]) / e.len).coerceIn(-0.3, 0.3)
     }
 
+    /** Noktaya en yakın yolun (way) kimliği ve adı; 40 m içinde yol yoksa null. */
+    fun nearestWay(p: GeoPoint): Pair<Long, String>? {
+        if (n == 0) return null
+        val nd = nearestNode(p.latitude, p.longitude)
+        val cand = ArrayList<Edge>(adj[nd])
+        for (e in adj[nd]) cand.addAll(adj[e.to])
+        var best: Edge? = null; var bd = Double.MAX_VALUE
+        for (e in cand) {
+            val d = Geo.distToSeg(p.latitude, p.longitude, lat[e.from], lon[e.from], lat[e.to], lon[e.to])
+            if (d < bd) { bd = d; best = e }
+        }
+        if (best == null || bd > 40) return null
+        val t = best.way.tags
+        val name = t["name"] ?: when (t["highway"]) {
+            "footway" -> "Yaya yolu"; "path" -> "Patika"; "steps" -> "Merdiven"
+            "pedestrian" -> "Yaya caddesi"; "residential" -> "Sokak"; else -> "Yol"
+        }
+        return best.way.id to name
+    }
+
     /** Verilen GPS noktalarının geçtiği OSM yol (way) kimlikleri */
     fun nearestWays(pts: List<GeoPoint>): List<Long> {
         val out = LinkedHashSet<Long>()

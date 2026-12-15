@@ -54,9 +54,8 @@ object Repo {
             "comment" to comment, "ratings" to ratings, "wayCount" to p.wayIds.size
         )
         if (ratings.isNotEmpty()) for (w in p.wayIds.take(500)) {
-            val vote = HashMap<String, Any>(ratings)
-            vote["ts"] = ServerValue.TIMESTAMP
-            up["segments/$w/votes/$uid"] = vote        // kullanıcı başına yol başına tek oy (üzerine yazar)
+            for ((k, v) in ratings) up["segments/$w/votes/$uid/$k"] = v   // sadece puanlanan kriterler güncellenir
+            up["segments/$w/votes/$uid/ts"] = ServerValue.TIMESTAMP
         }
         db.updateChildren(up).await()
     }
@@ -71,6 +70,34 @@ object Repo {
             )
         }.sortedByDescending { it.startedAt }
     }
+
+    // ---- Nokta bazlı geri bildirim ---------------------------------------------
+    /** Aynı kullanıcı aynı ~10 m hücreye tekrar oy verirse eski oy güncellenir. */
+    suspend fun saveSpot(uid: String, lat: Double, lon: Double, wayId: Long, wayName: String,
+                         ratings: Map<String, Int>, comment: String) {
+        val cell = "${uid}_${Math.round(lat * 1e4)}_${Math.round(lon * 1e4)}"
+        val spot = mapOf(
+            "lat" to lat, "lon" to lon, "wayId" to wayId, "wayName" to wayName, "uid" to uid,
+            "ratings" to ratings, "comment" to comment, "ts" to ServerValue.TIMESTAMP
+        )
+        val up = HashMap<String, Any>()
+        up["spots/$cell"] = spot
+        up["users/$uid/feedback/$cell"] = spot
+        db.updateChildren(up).await()
+    }
+
+    suspend fun loadSpots(): List<Spot> =
+        db.child("spots").get().await().children.mapNotNull { s ->
+            val la = (s.child("lat").value as? Number)?.toDouble() ?: return@mapNotNull null
+            val lo = (s.child("lon").value as? Number)?.toDouble() ?: return@mapNotNull null
+            Spot(la, lo, s.child("ratings").children.associate { (it.key ?: "") to ((it.value as? Number)?.toInt() ?: 0) })
+        }
+
+    suspend fun loadFeedback(uid: String): List<Feedback> =
+        db.child("users").child(uid).child("feedback").get().await().children.map { s ->
+            Feedback(s.num("ts").toLong(), s.str("wayName"), s.str("comment"),
+                s.child("ratings").children.associate { (it.key ?: "") to ((it.value as? Number)?.toInt() ?: 0) })
+        }.sortedByDescending { it.ts }
 
     // ---- Profil ------------------------------------------------------------
     suspend fun loadWeight(uid: String): Float? =

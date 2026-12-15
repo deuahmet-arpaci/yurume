@@ -93,3 +93,10 @@ class Pending(
     val mode: String, val pts: List<GeoPoint>, val startedAt: Long, val durationS: Long,
     val distanceM: Double, val kcal: Double, val wayIds: List<Long>
 )
+
+/** Haritada bir noktaya bırakılan geri bildirim; çevresindeki yol parçalarının puanına yansır. */
+class Spot(val lat: Double, val lon: Double, val ratings: Map<String, Int>)
+
+data class Feedback(val ts: Long, val wayName: String, val comment: String, val ratings: Map<String, Int>)
+
+class FeedbackTarget(val point: GeoPoint, val wayId: Long, val wayName: String)

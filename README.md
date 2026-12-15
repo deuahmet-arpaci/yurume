@@ -18,6 +18,8 @@ ile çok kriterli A* ve kalori hedefli döngü rota üretir. Google hesabıyla g
 users/{uid}/profile/weightKg
 users/{uid}/walks/{id}: startedAt, durationS, distanceM, kcal, mode, track("lat,lon;..."), comment, ratings{kriter:1-5}
 segments/{osmWayId}/votes/{uid}: {safety, quiet, ..., ts}      <- yol başına kullanıcı başına tek oy
+spots/{uid_latCell_lonCell}: lat, lon, wayId, wayName, uid, ratings{kriter:1-5}, comment, ts   <- nokta bazlı geri bildirim (~75 m etki)
+users/{uid}/feedback/{aynı id}: kullanıcının kendi nokta geri bildirimleri
 pois/{id}: lat, lon, category, note, createdBy, createdAt, votes/{uid}=true
 ```
 Bayesyen ortalama: Y = (C·m + Σpuan)/(C + n); m = OSM etiketlerinden önsel puan, C = 3 (Router.kt).

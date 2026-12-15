@@ -7,6 +7,10 @@
       ".read": "auth != null",
       "$way": { "votes": { "$uid": { ".write": "auth != null && auth.uid === $uid" } } }
     },
+    "spots": {
+      ".read": "auth != null",
+      "$id": { ".write": "auth != null && $id.beginsWith(auth.uid + '_')" }
+    },
     "pois": {
       ".read": "auth != null",
       "$id": {

@@ -57,6 +57,7 @@ fun RotaApp(vm: AppVm) {
         }
     }
     vm.pending?.let { RateDialog(vm, it) }
+    vm.feedbackAt?.let { FeedbackDialog(vm, it) }
 }
 
 @Composable
@@ -202,9 +203,13 @@ fun MapScreen(vm: AppVm) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button({ showSettings = true }) { Icon(Icons.Default.Tune, null); Spacer(Modifier.width(6.dp)); Text("Rota ayarları") }
-                if (!vm.tracking) OutlinedButton({ vm.startTracking() }, colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface)) { Text("Yürüyüşü başlat") }
+                Button({ showSettings = true }) { Icon(Icons.Default.Tune, null); Spacer(Modifier.width(6.dp)); Text("Rota") }
+                if (!vm.tracking) OutlinedButton({ vm.startTracking() }, colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface)) { Text("Kaydı başlat") }
                 SmallFloatingActionButton({ vm.refreshLocation(); vm.myLoc?.let { map.controller.animateTo(it) } }) { Icon(Icons.Default.MyLocation, "Konumum") }
+                SmallFloatingActionButton({
+                    val here = vm.myLoc
+                    if (here != null) vm.startFeedback(here) else vm.status = "Konum alınamadı. Haritada bir yola uzun basıp puanlayabilirsiniz."
+                }) { Icon(Icons.Default.ThumbUp, "Burayı puanla") }
             }
         }
     }
@@ -228,14 +233,23 @@ fun MapScreen(vm: AppVm) {
             Criteria.all.forEach { c ->
                 LabeledSlider("${c.label}: ${vm.weights[c.key] ?: 0}", (vm.weights[c.key] ?: 0).toFloat(), 0f..10f, 9) { vm.weights[c.key] = it.roundToInt() }
             }
-            Button({ showSettings = false; vm.computeRoute() }, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Rotayı hesapla") }
+            Button({
+                vm.mapCenter = GeoPoint(map.mapCenter.latitude, map.mapCenter.longitude); vm.mapZoom = map.zoomLevelDouble
+                showSettings = false; vm.computeRoute()
+            }, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Rotayı hesapla") }
         }
     }
 
     pressed?.let { p ->
         AlertDialog(onDismissRequest = { pressed = null }, title = { Text("Bu noktada ne yapmak istersiniz?") },
-            confirmButton = { TextButton({ vm.destination = p; vm.loopMode = false; pressed = null }) { Text("Buraya git") } },
-            dismissButton = { TextButton({ addPoiAt = p; pressed = null }) { Text("Nokta etiketle") } })
+            text = {
+                Column {
+                    TextButton({ vm.destination = p; vm.loopMode = false; pressed = null }) { Text("Buraya git") }
+                    TextButton({ vm.startFeedback(p); pressed = null }) { Text("Bu yolu puanla / geri bildirim ver") }
+                    TextButton({ addPoiAt = p; pressed = null }) { Text("Nokta etiketle (çeşme, bank, uyarı…)") }
+                }
+            },
+            confirmButton = { TextButton({ pressed = null }) { Text("İptal") } })
     }
 
     addPoiAt?.let { p ->
@@ -308,7 +322,41 @@ fun HistoryScreen(vm: AppVm) {
                 }
             }
         }
+        if (vm.feedback.isNotEmpty()) {
+            item { Text("Nokta geri bildirimlerim", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium) }
+            items(vm.feedback) { f ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${fmt.format(Date(f.ts))} • ${f.wayName}", style = MaterialTheme.typography.titleSmall)
+                        if (f.ratings.isNotEmpty())
+                            Text(f.ratings.entries.joinToString(" · ") { "${Criteria.label(it.key)} ${it.value}/5" }, style = MaterialTheme.typography.bodySmall)
+                        if (f.comment.isNotBlank()) Text("“${f.comment}”")
+                    }
+                }
+            }
+        }
     }
+}
+
+@Composable
+fun FeedbackDialog(vm: AppVm, t: FeedbackTarget) {
+    val ratings = remember { mutableStateMapOf<String, Int>() }
+    var comment by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { vm.feedbackAt = null }, title = { Text("Bu noktayı puanla") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Yol: ${t.wayName}", style = MaterialTheme.typography.titleSmall)
+                Text("Puanınız bu noktanın çevresindeki (~75 m) yol parçalarına yansır ve sonraki rota hesaplarında kullanılır. Boş bıraktığınız kriter kaydedilmez.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+                Criteria.rated.forEach { c ->
+                    val v = ratings[c.key] ?: 0
+                    LabeledSlider("${c.label}: ${if (v == 0) "—" else "$v/5"}", v.toFloat(), 0f..5f, 4) { ratings[c.key] = it.roundToInt() }
+                }
+                OutlinedTextField(comment, { comment = it }, label = { Text("Yorum (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton({ vm.submitFeedback(ratings.toMap(), comment) }) { Text("Kaydet") } },
+        dismissButton = { TextButton({ vm.feedbackAt = null }) { Text("Vazgeç") } })
 }
 
 @Composable

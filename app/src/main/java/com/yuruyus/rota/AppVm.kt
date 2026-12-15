@@ -39,6 +39,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var shownTrack by mutableStateOf<List<GeoPoint>?>(null)
     var pois by mutableStateOf<List<Poi>>(emptyList())
     var walks by mutableStateOf<List<Walk>>(emptyList())
+    var feedback by mutableStateOf<List<Feedback>>(emptyList())
+    var feedbackAt by mutableStateOf<FeedbackTarget?>(null)
 
     // yürüyüş kaydı
     var tracking by mutableStateOf(false)
@@ -47,6 +49,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var pending by mutableStateOf<Pending?>(null)
 
     private var graph: Graph? = null
+    private var lightGraph: Graph? = null
     private val fused = LocationServices.getFusedLocationProviderClient(app)
     private val cb = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) {
@@ -74,6 +77,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 Repo.loadWeight(uid)?.let { weightKg = it }
                 walks = Repo.loadWalks(uid)
                 pois = Repo.loadPois(uid)
+                feedback = Repo.loadFeedback(uid)
             } catch (e: Exception) { status = "Veri yüklenemedi: ${e.message}" }
         }
     }
@@ -96,7 +100,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // ---- rota hesabı -------------------------------------------------------
     fun computeRoute() {
-        val start = myLoc ?: mapCenter
+        val start = myLoc ?: (if (mapZoom >= 13) mapCenter else null)
+        if (start == null) {
+            status = "Konum alınamadı. Konum iznini verin / GPS'i açın ya da haritayı yakınlaştırıp başlangıç noktasını ortalayın."
+            return
+        }
         if (!loopMode && destination == null) { status = "Önce haritada uzun basıp bir hedef seçin."; return }
         viewModelScope.launch {
             busy = true; route = null; shownTrack = null
@@ -117,12 +125,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
                 if (g.n < 2) { status = "Bu bölgede yürüyüş yolu verisi bulunamadı."; return@launch }
                 status = "Topluluk puanları okunuyor…"
-                val agg = Repo.loadAggregates()
+                var note: String? = null
+                val agg: Agg = try { Repo.loadAggregates() } catch (e: Exception) {
+                    note = "Topluluk puanları okunamadı (${e.message}); yalnızca OSM verisi kullanıldı."; emptyMap()
+                }
+                val spots: List<Spot> = try { Repo.loadSpots() } catch (e: Exception) { emptyList() }
                 status = "Rota hesaplanıyor…"
                 val prefs = Prefs(weights.toMap(), alpha.toDouble(), avoidSteps, weightKg.toDouble(), speed.toDouble())
                 val dest = destination
                 val res = withContext(Dispatchers.Default) {
-                    Router.prepare(g, prefs, agg)
+                    Router.prepare(g, prefs, agg, spots)
                     val s = g.nearestNode(start.latitude, start.longitude)
                     if (loopMode) Router.loop(g, s, targetKcal.toDouble(), pois.map { it.lat to it.lon })
                     else Router.p2p(g, s, g.nearestNode(dest!!.latitude, dest.longitude))
@@ -130,7 +142,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 if (res == null) status = "Rota bulunamadı (başlangıç yol ağına bağlı olmayabilir)."
                 else {
                     route = res
-                    status = if (g.hasElev) null else "Uyarı: rakım verisi alınamadı, eğimler 0 kabul edildi."
+                    status = listOfNotNull(note, if (g.hasElev) null else "Uyarı: rakım verisi alınamadı, eğimler 0 kabul edildi.")
+                        .joinToString(" ").ifBlank { null }
                 }
             } catch (e: Exception) {
                 status = "Hata: ${e.message}"
@@ -191,6 +204,35 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelPending() { pending = null; track.clear() }
+
+    // ---- Nokta bazlı geri bildirim ----------------------------------------
+    fun startFeedback(p: GeoPoint) {
+        viewModelScope.launch {
+            busy = true; status = "Yol belirleniyor…"
+            try {
+                val g = graph?.takeIf { Geo.dist(it.centerLat, it.centerLon, p.latitude, p.longitude) + 60 < it.radius }
+                    ?: lightGraph?.takeIf { Geo.dist(it.centerLat, it.centerLon, p.latitude, p.longitude) + 60 < it.radius }
+                    ?: Net.buildGraph(p.latitude, p.longitude, 350.0, false) { }.also { lightGraph = it }
+                val w = g.nearestWay(p)
+                if (w == null) status = "Bu noktanın yakınında yürüyüş yolu bulunamadı."
+                else { status = null; feedbackAt = FeedbackTarget(p, w.first, w.second) }
+            } catch (e: Exception) { status = "Yol belirlenemedi: ${e.message}" } finally { busy = false }
+        }
+    }
+
+    fun submitFeedback(ratings: Map<String, Int>, comment: String) {
+        val t = feedbackAt ?: return; val uid = user?.uid ?: return
+        val r = ratings.filter { it.value > 0 }
+        if (r.isEmpty() && comment.isBlank()) { status = "En az bir kriteri puanlayın veya yorum yazın."; return }
+        viewModelScope.launch {
+            try {
+                Repo.saveSpot(uid, t.point.latitude, t.point.longitude, t.wayId, t.wayName, r, comment)
+                feedbackAt = null
+                status = "Geri bildirim kaydedildi ✓ Çevresindeki yollar yeni rota hesaplarında buna göre değerlendirilecek."
+                feedback = Repo.loadFeedback(uid)
+            } catch (e: Exception) { status = "Kaydedilemedi: ${e.message}" }
+        }
+    }
 
     // ---- POI ---------------------------------------------------------------
     fun addPoi(p: GeoPoint, category: String, note: String) {

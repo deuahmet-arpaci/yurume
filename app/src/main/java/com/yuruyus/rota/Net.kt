@@ -33,7 +33,7 @@ object Net {
     }
 
     /** OSM yaya ağını indirir, rakım ekler, eğimleri hesaplar. */
-    suspend fun buildGraph(lat: Double, lon: Double, radius: Double, status: (String) -> Unit): Graph =
+    suspend fun buildGraph(lat: Double, lon: Double, radius: Double, elevation: Boolean = true, status: (String) -> Unit): Graph =
         withContext(Dispatchers.IO) {
             status("Yol ağı indiriliyor (OpenStreetMap)… ilk hesaplama 30-60 sn sürebilir")
             val q = "[out:json][timeout:90];way[\"highway\"]" +
@@ -73,8 +73,10 @@ object Net {
             val g = Graph(la.toDoubleArray(), lo.toDoubleArray(), lat, lon, radius)
             for (k in seqs.indices) for (j in 0 until seqs[k].size - 1) g.addEdge(seqs[k][j], seqs[k][j + 1], infos[k])
 
-            fillElevation(g, seqs, status)
-            g.computeGrades()
+            if (elevation) {
+                fillElevation(g, seqs, status)
+                g.computeGrades()
+            }
             g
         }
 

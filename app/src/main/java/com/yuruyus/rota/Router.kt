@@ -32,16 +32,43 @@ object Router {
         if (g >= 0) 1 - min(g / 0.10, 1.0) else 1 - 0.5 * min(-g / 0.15, 1.0)
 
     /** Her kenar için Y_e, maliyet C_e ve kcal değerlerini hesaplar. */
-    fun prepare(g: Graph, p: Prefs, agg: Agg) {
+    private const val SPOT_R = 75.0   // nokta geri bildiriminin etki yarıçapı (m)
+    private const val SPOT_W = 2.0    // yerinde verilen nokta oyunun ağırlığı
+
+    fun prepare(g: Graph, p: Prefs, agg: Agg, spots: List<Spot> = emptyList()) {
         val tw = p.weights.values.sum().toDouble()
+        fun ck(ci: Long, cj: Long) = ci * 1_000_000L + cj
+        val grid = HashMap<Long, MutableList<Spot>>()
+        for (sp in spots) {
+            grid.getOrPut(ck(Math.floor(sp.lat / 0.001).toLong(), Math.floor(sp.lon / 0.001).toLong())) { ArrayList() }.add(sp)
+        }
+        val sumS = HashMap<String, Double>(); val nS = HashMap<String, Double>()
         for (e in g.edges) {
+            sumS.clear(); nS.clear()
+            if (grid.isNotEmpty()) {
+                val mla = (g.lat[e.from] + g.lat[e.to]) / 2; val mlo = (g.lon[e.from] + g.lon[e.to]) / 2
+                val ci = Math.floor(mla / 0.001).toLong(); val cj = Math.floor(mlo / 0.001).toLong()
+                for (di in -1L..1L) for (dj in -1L..1L) {
+                    val lst = grid[ck(ci + di, cj + dj)] ?: continue
+                    for (sp in lst) {
+                        val d = Geo.dist(mla, mlo, sp.lat, sp.lon)
+                        if (d >= SPOT_R) continue
+                        val w = SPOT_W * (1 - d / SPOT_R)
+                        for ((k, v) in sp.ratings) {
+                            sumS[k] = (sumS[k] ?: 0.0) + w * (v - 1) / 4.0
+                            nS[k] = (nS[k] ?: 0.0) + w
+                        }
+                    }
+                }
+            }
             var s = 0.0
             for ((k, w) in p.weights) {
                 if (w <= 0) continue
                 val sc = if (k == "slope") slopeScore(e.grade) else {
                     val prior = e.way.prior[k] ?: 0.5
                     val a = agg[e.way.id]?.get(k)
-                    if (a == null) prior else (C * prior + a.first) / (C + a.second)   // Bayesyen ağırlıklı ortalama
+                    // Bayesyen ağırlıklı ortalama: önsel + yol bazlı oylar + yakındaki nokta oyları
+                    (C * prior + (a?.first ?: 0.0) + (sumS[k] ?: 0.0)) / (C + (a?.second ?: 0) + (nS[k] ?: 0.0))
                 }
                 s += w * sc
             }
