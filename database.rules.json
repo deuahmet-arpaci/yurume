@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "users": {
+      "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" }
+    },
+    "segments": {
+      ".read": "auth != null",
+      "$way": { "votes": { "$uid": { ".write": "auth != null && auth.uid === $uid" } } }
+    },
+    "pois": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && !data.exists()",
+        "votes": { "$uid": { ".write": "auth != null && auth.uid === $uid" } }
+      }
+    }
+  }
+}
