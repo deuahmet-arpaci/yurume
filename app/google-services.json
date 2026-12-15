@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "386429393054",
+    "firebase_url": "https://walk-55446-default-rtdb.firebaseio.com",
+    "project_id": "walk-55446",
+    "storage_bucket": "walk-55446.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386429393054:android:3b8e116aa7a3267b1e838f",
+        "android_client_info": {
+          "package_name": "com.yuruyus.rota"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "386429393054-8u65pd05jc10n8k06cbh8m03m9uurg5f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQMINcWguDRxwpGIV-G2Ssj1fhruZ9mu0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "386429393054-8u65pd05jc10n8k06cbh8m03m9uurg5f.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
